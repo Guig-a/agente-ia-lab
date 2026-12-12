@@ -1,0 +1,48 @@
+from typing import TypedDict
+
+from squads.spec.schemas import Especificacao
+
+
+class SpecState(TypedDict):
+    briefing: str
+    resumo: str
+    premissas: list[str]
+    requirements: list[dict[str, str]]
+    requisitos_nao_funcionais: list[dict[str, str]]
+    historias_de_usuario: list[dict[str, str]]
+    riscos: list[str]
+    perguntas_em_aberto: list[str]
+    modules: list[dict[str, str | float]]
+    estimate: dict[str, float]
+    llm_calls: int
+
+
+def initial_state(briefing: str) -> SpecState:
+    return {
+        "briefing": briefing,
+        "resumo": "",
+        "premissas": [],
+        "requirements": [],
+        "requisitos_nao_funcionais": [],
+        "historias_de_usuario": [],
+        "riscos": [],
+        "perguntas_em_aberto": [],
+        "modules": [],
+        "estimate": {},
+        "llm_calls": 0,
+    }
+
+
+def especificacao_from_state(state: SpecState) -> Especificacao:
+    return Especificacao.model_validate(
+        {
+            "resumo": state["resumo"],
+            "premissas": state["premissas"],
+            "requisitos_funcionais": state["requirements"],
+            "requisitos_nao_funcionais": state["requisitos_nao_funcionais"],
+            "historias_de_usuario": state["historias_de_usuario"],
+            "modulos": state["modules"],
+            "riscos": state["riscos"],
+            "perguntas_em_aberto": state["perguntas_em_aberto"],
+        }
+    )

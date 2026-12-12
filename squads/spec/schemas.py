@@ -18,6 +18,20 @@ class Modulo(BaseModel):
     estimativa_dias: float = Field(ge=0, description="Esforço do módulo em dias.")
 
 
+class Analise(BaseModel):
+    resumo: str
+    premissas: list[str]
+    requisitos_funcionais: list[Requisito]
+    requisitos_nao_funcionais: list[Requisito]
+    historias_de_usuario: list[HistoriaUsuario]
+    riscos: list[str]
+    perguntas_em_aberto: list[str]
+
+
+class Estimativa(BaseModel):
+    modulos: list[Modulo]
+
+
 class Especificacao(BaseModel):
     resumo: str
     premissas: list[str]

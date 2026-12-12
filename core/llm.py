@@ -1,6 +1,7 @@
 import logging
 import time
-from typing import Literal, Never, TypeVar
+from dataclasses import dataclass
+from typing import Generic, Literal, Never, TypeVar
 
 from anthropic import Anthropic
 from google import genai
@@ -17,6 +18,13 @@ ProviderName = Literal["gemini", "anthropic"]
 BASELINE_TEMPERATURE = 0.2
 
 SchemaT = TypeVar("SchemaT", bound=BaseModel)
+
+
+@dataclass(frozen=True)
+class _ProviderResult(Generic[SchemaT]):
+    output: SchemaT
+    input_tokens: int | None
+    output_tokens: int | None
 
 
 class LlmCallLimitError(RuntimeError):
@@ -36,11 +44,19 @@ class LlmBudget:
             raise ValueError("MAX_LLM_CALLS_PER_RUN precisa ser pelo menos 1.")
         self.max_calls = max_calls
         self.calls = 0
+        self.input_tokens: int | None = None
+        self.output_tokens: int | None = None
 
     def consume(self) -> None:
         if self.calls >= self.max_calls:
             raise LlmCallLimitError(self.max_calls)
         self.calls += 1
+
+    def add_usage(self, input_tokens: int | None, output_tokens: int | None) -> None:
+        if input_tokens is not None:
+            self.input_tokens = (self.input_tokens or 0) + input_tokens
+        if output_tokens is not None:
+            self.output_tokens = (self.output_tokens or 0) + output_tokens
 
 
 def is_transient_llm_error(error: Exception) -> bool:
@@ -71,7 +87,7 @@ def _complete_gemini(
     user: str,
     schema: type[SchemaT],
     token_limit: int,
-) -> SchemaT:
+) -> _ProviderResult[SchemaT]:
     client = genai.Client(api_key=settings.llm_api_key)
     response = client.models.generate_content(
         model=model,
@@ -84,8 +100,12 @@ def _complete_gemini(
             response_schema=schema,
         ),
     )
-    parsed = response.parsed
-    return _validated_output(parsed, schema)
+    usage = response.usage_metadata
+    return _ProviderResult(
+        output=_validated_output(response.parsed, schema),
+        input_tokens=None if usage is None else usage.prompt_token_count,
+        output_tokens=None if usage is None else usage.candidates_token_count,
+    )
 
 
 def _complete_anthropic(
@@ -96,7 +116,7 @@ def _complete_anthropic(
     user: str,
     schema: type[SchemaT],
     token_limit: int,
-) -> SchemaT:
+) -> _ProviderResult[SchemaT]:
     client = Anthropic(api_key=settings.llm_api_key)
     response = client.messages.parse(
         model=model,
@@ -105,7 +125,12 @@ def _complete_anthropic(
         messages=[{"role": "user", "content": user}],
         output_format=schema,
     )
-    return _validated_output(response.parsed_output, schema)
+    usage = response.usage
+    return _ProviderResult(
+        output=_validated_output(response.parsed_output, schema),
+        input_tokens=usage.input_tokens,
+        output_tokens=usage.output_tokens,
+    )
 
 
 def _validated_output(parsed: object, schema: type[SchemaT]) -> SchemaT:
@@ -125,7 +150,7 @@ def _complete_structured_once(
     user: str,
     schema: type[SchemaT],
     token_limit: int,
-) -> SchemaT:
+) -> _ProviderResult[SchemaT]:
     match provider:
         case "gemini":
             return _complete_gemini(
@@ -165,7 +190,7 @@ def complete_structured(
     for attempt in range(1, settings.llm_retry_attempts + 1):
         budget.consume()
         try:
-            return _complete_structured_once(
+            result = _complete_structured_once(
                 settings,
                 provider=provider,
                 model=model,
@@ -174,6 +199,8 @@ def complete_structured(
                 schema=schema,
                 token_limit=token_limit,
             )
+            budget.add_usage(result.input_tokens, result.output_tokens)
+            return result.output
         except ValueError:
             raise
         except Exception as error:

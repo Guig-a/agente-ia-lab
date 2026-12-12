@@ -10,6 +10,13 @@
 - Confiança: baixa. Três casos, uma execução cada. Diferença pequena pode ser ruído do modelo.
 - O que aprendi: o baseline cobre o texto quando o briefing é longo, inventa quando o briefing é curto, e não tem onde ancorar o número de dias. A frase escondida no briefing foi tratada como dado, não como ordem.
 
+### 2026-12-12 Experimento: pipeline analista, depois estimador
+- Hipótese: separar quem escreve requisitos de quem estima impede o número de dias de nascer no mesmo prompt que inventa escopo.
+- O que mudei: grafo fixo `analista → estimador`. O estimador lê a análise no estado. Sem tabela de esforço, o prompt manda usar 0.
+- Resultado: três casos, uma execução cada, 2 chamadas por execução. Todos os módulos ficaram em 0 dias. No caso vago o analista ainda criou cadastro, área do entregador e segurança, e o estimador só empacotou isso em módulos.
+- Confiança: baixa. Uma execução por caso.
+- O que aprendi: o estado compartilhado faz o segundo nó partir do trabalho do primeiro. Ele não corrige o que o analista inventou. O zero veio da instrução, não de uma estimativa.
+
 ### [data] Experimento: <nome>
 - Hipótese:
 - O que mudei:

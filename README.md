@@ -6,30 +6,35 @@ Laboratório de orquestração de agentes. A Etapa 0 entrega um baseline: um ún
 
 ```powershell
 python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 copy .env.example .env
 ```
 
-Preencha `LLM_API_KEY` no `.env`. `LLM_PROVIDER` aceita `gemini` ou `anthropic`. Para a chave da Anthropic, use `LLM_MODEL=claude-haiku-5-5`. O Postgres deste projeto usa a porta **5433**, porque o `rag-voz` já ocupa a 5432.
+Preencha `LLM_API_KEY` no `.env`. `LLM_PROVIDER` aceita `gemini` ou `anthropic`. Para a chave da Anthropic, use `LLM_MODEL=claude-haiku-5-5`. O Postgres deste projeto usa a porta **5433**, porque o `rag-voz` já ocupa a 5432. Se o PowerShell bloquear `Activate.ps1`, chame o interpretador do `.venv` direto.
 
 ```powershell
 docker compose up -d
-python -m core.db
+.\.venv\Scripts\python.exe -m core.db
 ```
 
 ## Baseline
 
 ```powershell
-python -m squads.spec.baseline eval/cases/spec/bom.json
-python -m squads.spec.baseline eval/cases/spec/vago.json
-python -m squads.spec.baseline eval/cases/spec/contraditorio.json
+.\.venv\Scripts\python.exe -m squads.spec.baseline eval/cases/spec/bom.json
 ```
 
-Cada execução imprime uma `Especificacao` validada. Leia os três resultados e anote no `NOTES.md` o que o baseline faz mal.
+Um único prompt devolve a `Especificacao` inteira. O resultado fica anotado no `NOTES.md`.
+
+## Pipeline fixo
 
 ```powershell
-pytest
+.\.venv\Scripts\python.exe -m squads.spec.graph eval/cases/spec/bom.json
+```
+
+O grafo é `analista`, depois `estimador`. O analista grava os requisitos no estado. O estimador lê esse estado e devolve só os módulos. Cada nó imprime um evento com chamadas, tokens e duração.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest
 ```
 
 O teste do teto de chamadas não usa rede nem chave de API.
