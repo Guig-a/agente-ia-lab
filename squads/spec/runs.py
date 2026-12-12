@@ -9,7 +9,7 @@ from core.config import Settings
 from core.events import EventLog
 from core.limits import limits_from_settings
 from core.llm import LlmBudget
-from squads.spec.graph import build_spec_graph
+from squads.spec.graph import build_supervisor_graph
 from squads.spec.state import especificacao_from_state, initial_state
 
 
@@ -67,7 +67,7 @@ def _view(graph: object, run_id: str) -> RunView:
 def start_spec_run(settings: Settings, checkpointer: object, briefing: str) -> RunView:
     run_id = str(uuid.uuid4())
     budget = LlmBudget(limits_from_settings(settings).max_llm_calls_per_run)
-    graph = build_spec_graph(settings, budget, EventLog(), checkpointer)
+    graph = build_supervisor_graph(settings, budget, EventLog(), checkpointer)
     graph.invoke(initial_state(briefing), _config(run_id))
     return _view(graph, run_id)
 
@@ -79,7 +79,7 @@ def resume_spec_run(
     respostas: list[str],
 ) -> RunView:
     budget = LlmBudget(limits_from_settings(settings).max_llm_calls_per_run)
-    graph = build_spec_graph(settings, budget, EventLog(), checkpointer)
+    graph = build_supervisor_graph(settings, budget, EventLog(), checkpointer)
     config = _config(run_id)
     snapshot = graph.get_state(config)
     if not snapshot.values:
@@ -144,7 +144,7 @@ def iter_start_events(
 ) -> Iterator[dict[str, object]]:
     run_id = str(uuid.uuid4())
     budget = LlmBudget(limits_from_settings(settings).max_llm_calls_per_run)
-    graph = build_spec_graph(settings, budget, EventLog(), checkpointer)
+    graph = build_supervisor_graph(settings, budget, EventLog(), checkpointer)
     yield from _stream_graph(graph, initial_state(briefing), run_id)
 
 
@@ -155,7 +155,7 @@ def iter_resume_events(
     respostas: list[str],
 ) -> Iterator[dict[str, object]]:
     budget = LlmBudget(limits_from_settings(settings).max_llm_calls_per_run)
-    graph = build_spec_graph(settings, budget, EventLog(), checkpointer)
+    graph = build_supervisor_graph(settings, budget, EventLog(), checkpointer)
     config = _config(run_id)
     snapshot = graph.get_state(config)
     if not snapshot.values:
@@ -175,7 +175,7 @@ def latest_spec_run(settings: Settings, checkpointer: object) -> RunView | None:
 
 
 def read_spec_run(settings: Settings, checkpointer: object, run_id: str) -> RunView:
-    graph = build_spec_graph(
+    graph = build_supervisor_graph(
         settings,
         LlmBudget(limits_from_settings(settings).max_llm_calls_per_run),
         EventLog(),

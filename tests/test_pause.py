@@ -4,14 +4,30 @@ from langgraph.checkpoint.postgres import PostgresSaver
 
 from core.config import Settings
 from squads.spec.runs import latest_spec_run, read_spec_run, resume_spec_run, start_spec_run
-from squads.spec.schemas import Analise, Entrevista, Estimativa, Modulo, Pergunta, Revisao
+from squads.spec.schemas import Analise, Decisao, Entrevista, Estimativa, Modulo, Pergunta, Revisao
 from tests.test_spec_graph import _analise, _settings
+
+
+def _decisao_do_pipeline(user: str) -> Decisao:
+    if "entrevista: pendente" in user:
+        return Decisao(destino="entrevistador", justificativa="A entrevista ainda não aconteceu.")
+    if "analise: ausente" in user:
+        return Decisao(destino="analista", justificativa="Ainda não há análise.")
+    if "revisao: reprovada" in user:
+        return Decisao(destino="analista", justificativa="A revisão pediu correção.")
+    if "revisao: sem" in user:
+        return Decisao(destino="revisor", justificativa="A análise ainda não foi revisada.")
+    if "modulos: ausentes" in user:
+        return Decisao(destino="estimador", justificativa="Ainda não há módulos.")
+    return Decisao(destino="finalizar", justificativa="Análise, revisão e módulos já estão prontos.")
 
 
 def _install_pause_fake(monkeypatch: pytest.MonkeyPatch, prompts: list[str]) -> None:
     def fake_complete(settings, *, system, user, schema, budget, max_tokens=None):
         budget.consume()
         budget.add_usage(1, 1)
+        if schema is Decisao:
+            return _decisao_do_pipeline(user)
         if schema is Entrevista:
             return Entrevista(
                 suficiente=False,
@@ -47,7 +63,8 @@ def test_answer_resumes_the_same_thread_and_reaches_the_analyst(monkeypatch) -> 
 
     assert finished.status == "concluido"
     assert finished.respostas == ["Só no Centro."]
-    assert "Só no Centro." in prompts[0]
+    assert "Pergunta: Em qual bairro?" in prompts[0]
+    assert "Resposta: Só no Centro." in prompts[0]
     assert finished.documento is not None
     assert finished.documento["requisitos_funcionais"][0]["identificador"] == "RF-01"
 
@@ -84,4 +101,5 @@ def test_pause_survives_a_new_postgres_connection(monkeypatch) -> None:
         second.__exit__(None, None, None)
 
     assert finished.status == "concluido"
-    assert "Só no Centro." in prompts[0]
+    assert "Pergunta: Em qual bairro?" in prompts[0]
+    assert "Resposta: Só no Centro." in prompts[0]

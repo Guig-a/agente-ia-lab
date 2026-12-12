@@ -11,17 +11,38 @@ from core.events import EventLog
 from core.limits import limits_from_settings
 from core.llm import LlmBudget
 from squads.spec.baseline import load_case
-from squads.spec.nodes import run_aguardar, run_analista, run_entrevistador, run_estimador, run_revisor
+from squads.spec.nodes import (
+    run_aguardar,
+    run_analista,
+    run_entrevistador,
+    run_estimador,
+    run_revisor,
+    run_supervisor,
+)
 from squads.spec.schemas import Especificacao
 from squads.spec.state import SpecState, especificacao_from_state, initial_state
 
 
-def build_spec_graph(
+def route_supervisor(
+    state: SpecState,
+) -> Literal["entrevistador", "analista", "estimador", "revisor", "finalizar"]:
+    destino = state["destino"]
+    if destino == "entrevistador":
+        return "entrevistador"
+    if destino == "analista":
+        return "analista"
+    if destino == "estimador":
+        return "estimador"
+    if destino == "revisor":
+        return "revisor"
+    return "finalizar"
+
+
+def _bind_workers(
     settings: Settings,
     budget: LlmBudget,
     events: EventLog,
-    checkpointer: object | None = None,
-) -> CompiledStateGraph[SpecState]:
+) -> dict[str, object]:
     def entrevistador(state: SpecState) -> dict[str, object]:
         return run_entrevistador(state, settings, budget, events)
 
@@ -37,6 +58,23 @@ def build_spec_graph(
     def estimador(state: SpecState) -> dict[str, object]:
         return run_estimador(state, settings, budget, events)
 
+    return {
+        "entrevistador": entrevistador,
+        "aguardar": aguardar,
+        "analista": analista,
+        "revisor": revisor,
+        "estimador": estimador,
+    }
+
+
+def build_spec_graph(
+    settings: Settings,
+    budget: LlmBudget,
+    events: EventLog,
+    checkpointer: object | None = None,
+) -> CompiledStateGraph[SpecState]:
+    workers = _bind_workers(settings, budget, events)
+
     def route_after_interview(state: SpecState) -> Literal["aguardar", "analista"]:
         if state["pular_pausa"]:
             return "analista"
@@ -48,11 +86,11 @@ def build_spec_graph(
         return "analista"
 
     graph = StateGraph(SpecState)
-    graph.add_node("entrevistador", entrevistador)
-    graph.add_node("aguardar", aguardar)
-    graph.add_node("analista", analista)
-    graph.add_node("revisor", revisor)
-    graph.add_node("estimador", estimador)
+    graph.add_node("entrevistador", workers["entrevistador"])
+    graph.add_node("aguardar", workers["aguardar"])
+    graph.add_node("analista", workers["analista"])
+    graph.add_node("revisor", workers["revisor"])
+    graph.add_node("estimador", workers["estimador"])
     graph.add_edge(START, "entrevistador")
     graph.add_conditional_edges(
         "entrevistador",
@@ -67,6 +105,55 @@ def build_spec_graph(
         {"analista": "analista", "estimador": "estimador"},
     )
     graph.add_edge("estimador", END)
+    if checkpointer is None:
+        return graph.compile()
+    return graph.compile(checkpointer=checkpointer)
+
+
+def build_supervisor_graph(
+    settings: Settings,
+    budget: LlmBudget,
+    events: EventLog,
+    checkpointer: object | None = None,
+) -> CompiledStateGraph[SpecState]:
+    workers = _bind_workers(settings, budget, events)
+
+    def supervisor(state: SpecState) -> dict[str, object]:
+        return run_supervisor(state, settings, budget, events)
+
+    def route_after_interview(state: SpecState) -> Literal["aguardar", "supervisor"]:
+        if state["pular_pausa"]:
+            return "supervisor"
+        return "aguardar"
+
+    graph = StateGraph(SpecState)
+    graph.add_node("supervisor", supervisor)
+    graph.add_node("entrevistador", workers["entrevistador"])
+    graph.add_node("aguardar", workers["aguardar"])
+    graph.add_node("analista", workers["analista"])
+    graph.add_node("revisor", workers["revisor"])
+    graph.add_node("estimador", workers["estimador"])
+    graph.add_edge(START, "supervisor")
+    graph.add_conditional_edges(
+        "supervisor",
+        route_supervisor,
+        {
+            "entrevistador": "entrevistador",
+            "analista": "analista",
+            "estimador": "estimador",
+            "revisor": "revisor",
+            "finalizar": END,
+        },
+    )
+    graph.add_conditional_edges(
+        "entrevistador",
+        route_after_interview,
+        {"aguardar": "aguardar", "supervisor": "supervisor"},
+    )
+    graph.add_edge("aguardar", "supervisor")
+    graph.add_edge("analista", "supervisor")
+    graph.add_edge("revisor", "supervisor")
+    graph.add_edge("estimador", "supervisor")
     if checkpointer is None:
         return graph.compile()
     return graph.compile(checkpointer=checkpointer)

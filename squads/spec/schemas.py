@@ -59,6 +59,11 @@ class Estimativa(BaseModel):
     modulos: list[Modulo]
 
 
+class Decisao(BaseModel):
+    destino: Literal["entrevistador", "analista", "estimador", "revisor", "finalizar"]
+    justificativa: str
+
+
 class Especificacao(BaseModel):
     resumo: str
     premissas: list[str]

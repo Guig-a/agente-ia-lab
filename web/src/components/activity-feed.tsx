@@ -6,6 +6,7 @@ import { Spinner } from "@/components/ui/spinner"
 import type { Activity } from "@/lib/run"
 
 const LABELS: Record<string, string> = {
+  supervisor: "Supervisor",
   entrevistador: "Entrevistador",
   analista: "Analista",
   revisor: "Revisor",
@@ -13,6 +14,7 @@ const LABELS: Record<string, string> = {
 }
 
 const RUNNING: Record<string, string> = {
+  supervisor: "Supervisor escolhendo o próximo",
   entrevistador: "Entrevistador lendo o briefing",
   analista: "Analista escrevendo os requisitos",
   revisor: "Revisor conferindo a análise",

@@ -1,17 +1,19 @@
 from langgraph.checkpoint.memory import InMemorySaver
 
 from squads.spec.runs import iter_start_events
-from squads.spec.schemas import Entrevista, Pergunta
+from squads.spec.schemas import Decisao, Entrevista, Pergunta
 from tests.test_spec_graph import _settings
 
 
-def test_stream_shows_the_interviewer_before_the_model_returns(monkeypatch) -> None:
+def test_stream_shows_the_supervisor_before_the_model_returns(monkeypatch) -> None:
     seen: list[str] = []
 
     def fake_complete(settings, *, system, user, schema, budget, max_tokens=None):
-        seen.append("llm")
+        seen.append(schema.__name__)
         budget.consume()
         budget.add_usage(1, 1)
+        if schema is Decisao:
+            return Decisao(destino="entrevistador", justificativa="O pedido está vago.")
         assert schema is Entrevista
         return Entrevista(
             suficiente=False,
@@ -23,16 +25,28 @@ def test_stream_shows_the_interviewer_before_the_model_returns(monkeypatch) -> N
 
     started = next(events)
     assert started["kind"] == "start"
-    assert started["node"] == "entrevistador"
+    assert started["node"] == "supervisor"
     assert seen == []
 
     finished = next(events)
     assert finished["kind"] == "finish"
-    assert finished["node"] == "entrevistador"
-    assert finished["detail"] == "1 pergunta, 1 bloqueante."
-    assert seen == ["llm"]
+    assert finished["node"] == "supervisor"
+    assert seen == ["Decisao"]
+
+    interviewer = next(events)
+    assert interviewer["kind"] == "start"
+    assert interviewer["node"] == "entrevistador"
+    assert seen == ["Decisao"]
+
+    interviewer_done = next(events)
+    assert interviewer_done["kind"] == "finish"
+    assert interviewer_done["detail"] == "1 pergunta, 1 bloqueante."
+    assert seen == ["Decisao", "Entrevista"]
 
     done = next(events)
     assert done["kind"] == "done"
     assert done["view"]["status"] == "aguardando_respostas"
-    assert done["view"]["events"][0]["node"] == "entrevistador"
+    assert [event["node"] for event in done["view"]["events"]] == [
+        "supervisor",
+        "entrevistador",
+    ]

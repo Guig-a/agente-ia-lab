@@ -181,12 +181,19 @@ export function App() {
       : view.perguntas.length
     : 0
   const hasDialogue = (view?.perguntas.length ?? 0) > 0
-  const beforeDialogue = hasDialogue
-    ? activities.filter((item) => item.node === "entrevistador")
-    : activities
-  const afterDialogue = hasDialogue
-    ? activities.filter((item) => item.node !== "entrevistador")
-    : []
+  const interviewAt = activities.findIndex((item) => item.node === "entrevistador")
+  const beforeDialogue =
+    hasDialogue && interviewAt >= 0
+      ? activities.slice(0, interviewAt + 1)
+      : hasDialogue
+        ? []
+        : activities
+  const afterDialogue =
+    hasDialogue && interviewAt >= 0
+      ? activities.slice(interviewAt + 1)
+      : hasDialogue
+        ? activities
+        : []
 
   return (
     <div className="mx-auto flex h-svh w-full max-w-3xl flex-col">
