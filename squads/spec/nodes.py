@@ -27,6 +27,13 @@ def _token_delta(after: int | None, before: int | None) -> int | None:
     return after - (before or 0)
 
 
+def _clip(text: str, limit: int = 180) -> str:
+    cleaned = " ".join(text.split())
+    if len(cleaned) <= limit:
+        return cleaned
+    return cleaned[: limit - 1].rstrip() + "…"
+
+
 def _take_event(
     events: EventLog,
     budget: LlmBudget,
@@ -36,13 +43,15 @@ def _take_event(
     calls_before: int,
     input_before: int | None,
     output_before: int | None,
+    detail: str,
 ) -> dict[str, object]:
     event = {
         "node": node,
-        "duration_seconds": time.perf_counter() - started,
+        "duration_seconds": round(time.perf_counter() - started, 1),
         "llm_calls": budget.calls - calls_before,
         "input_tokens": _token_delta(budget.input_tokens, input_before),
         "output_tokens": _token_delta(budget.output_tokens, output_before),
+        "detail": detail,
     }
     events.record(
         node=node,
@@ -90,6 +99,13 @@ def run_entrevistador(
         schema=Entrevista,
         budget=budget,
     )
+    perguntas = [item.model_dump() for item in entrevista.perguntas[:5]]
+    pula = entrevista.suficiente or not perguntas
+    bloqueantes = sum(1 for item in perguntas if item["bloqueante"])
+    pergunta_label = "1 pergunta" if len(perguntas) == 1 else f"{len(perguntas)} perguntas"
+    bloqueante_label = (
+        "1 bloqueante" if bloqueantes == 1 else f"{bloqueantes} bloqueantes"
+    )
     event = _take_event(
         events,
         budget,
@@ -98,11 +114,15 @@ def run_entrevistador(
         calls_before=calls_before,
         input_before=input_before,
         output_before=output_before,
+        detail=(
+            "Briefing suficiente. Segue sem pausa."
+            if pula
+            else f"{pergunta_label}, {bloqueante_label}."
+        ),
     )
-    perguntas = [item.model_dump() for item in entrevista.perguntas[:5]]
     return {
         "perguntas": perguntas,
-        "pular_pausa": entrevista.suficiente or not perguntas,
+        "pular_pausa": pula,
         "events": [event],
         "llm_calls": _calls_after(state, budget, calls_before),
     }
@@ -151,6 +171,7 @@ def run_analista(
         calls_before=calls_before,
         input_before=input_before,
         output_before=output_before,
+        detail=_clip(analise.resumo),
     )
     return {
         "resumo": analise.resumo,
@@ -184,6 +205,14 @@ def run_revisor(
         schema=Revisao,
         budget=budget,
     )
+    review_round = state["review_round"] + 1
+    exhausted = (not revisao.aprovado) and review_round >= settings.max_review_rounds
+    if revisao.aprovado:
+        review_detail = "Aprovado. Chama o estimador."
+    elif exhausted:
+        review_detail = f"Reprovado. Segue com {len(revisao.problemas)} ressalvas."
+    else:
+        review_detail = f"Reprovado. Devolve ao analista ({len(revisao.problemas)} problemas)."
     event = _take_event(
         events,
         budget,
@@ -192,9 +221,8 @@ def run_revisor(
         calls_before=calls_before,
         input_before=input_before,
         output_before=output_before,
+        detail=review_detail,
     )
-    review_round = state["review_round"] + 1
-    exhausted = (not revisao.aprovado) and review_round >= settings.max_review_rounds
     return {
         "aprovado": revisao.aprovado,
         "problemas": [item.model_dump() for item in revisao.problemas],
@@ -224,6 +252,7 @@ def run_estimador(
         schema=Estimativa,
         budget=budget,
     )
+    total_dias = sum(item.estimativa_dias for item in estimativa.modulos)
     event = _take_event(
         events,
         budget,
@@ -232,12 +261,11 @@ def run_estimador(
         calls_before=calls_before,
         input_before=input_before,
         output_before=output_before,
+        detail=f"{len(estimativa.modulos)} módulos, {total_dias:g} dias.",
     )
     return {
         "modules": [item.model_dump() for item in estimativa.modulos],
-        "estimate": {
-            "total_dias": sum(item.estimativa_dias for item in estimativa.modulos),
-        },
+        "estimate": {"total_dias": total_dias},
         "events": [event],
         "llm_calls": _calls_after(state, budget, calls_before),
     }

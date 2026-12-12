@@ -33,6 +33,12 @@ export type Documento = {
 
 export type RunStatus = "aguardando_respostas" | "concluido"
 
+export type RunEvent = {
+  node: string
+  duration_seconds: number
+  detail?: string
+}
+
 export type RunView = {
   run_id: string
   status: RunStatus
@@ -42,4 +48,25 @@ export type RunView = {
   documento: Documento | null
   ressalvas: string[]
   llm_calls: number
+  events?: RunEvent[]
 }
+
+export type Activity = {
+  id: string
+  node: string
+  status: "running" | "done"
+  detail: string
+  durationSeconds: number | null
+}
+
+export type StreamEvent =
+  | { kind: "start"; id: string; node: string }
+  | {
+      kind: "finish"
+      id: string
+      node: string
+      detail: string
+      duration_seconds: number | null
+    }
+  | { kind: "done"; view: RunView }
+  | { kind: "error"; detail: string }
