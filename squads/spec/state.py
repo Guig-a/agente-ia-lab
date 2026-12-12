@@ -15,6 +15,10 @@ class SpecState(TypedDict):
     modules: list[dict[str, str | float]]
     estimate: dict[str, float]
     llm_calls: int
+    review_round: int
+    aprovado: bool
+    problemas: list[dict[str, str]]
+    ressalvas: list[str]
 
 
 def initial_state(briefing: str) -> SpecState:
@@ -30,6 +34,10 @@ def initial_state(briefing: str) -> SpecState:
         "modules": [],
         "estimate": {},
         "llm_calls": 0,
+        "review_round": 0,
+        "aprovado": False,
+        "problemas": [],
+        "ressalvas": [],
     }
 
 

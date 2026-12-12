@@ -17,6 +17,13 @@
 - Confiança: baixa. Uma execução por caso.
 - O que aprendi: o estado compartilhado faz o segundo nó partir do trabalho do primeiro. Ele não corrige o que o analista inventou. O zero veio da instrução, não de uma estimativa.
 
+### 2026-12-12 Experimento: revisor com teto de duas rodadas
+- Hipótese: uma rodada de crítica faz o analista desfazer a contradição em vez de deixar as duas regras como requisito.
+- O que mudei: o revisor fica entre o analista e o estimador. Reprovado, volta ao analista. Na segunda reprovação, segue com ressalvas.
+- Resultado: no briefing contraditório, uma execução, 5 chamadas (analista, revisor, analista, revisor, estimador). A segunda análise deixou de exigir "sem conta" e "só com conta" ao mesmo tempo: o visitante vê o catálogo e o login passa a ser condição para concluir. A mensalidade de R$ 199 continuou como requisito e também como pergunta. A segunda revisão reprovou por horário, verificação de perfil, banimento e cálculo do faturamento. O grafo não travou e registrou essas quatro ressalvas.
+- Confiança: baixa. Um caso, uma execução. O teste offline com revisor sempre reprovado terminou em duas rodadas.
+- O que aprendi: o ciclo corrigiu uma contradição e gastou três chamadas a mais que o pipeline sem revisão. A segunda crítica apontou outros buracos, não repetiu a primeira. Sem o teto, um revisor exigente não para.
+
 ### [data] Experimento: <nome>
 - Hipótese:
 - O que mudei:

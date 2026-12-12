@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -26,6 +28,17 @@ class Analise(BaseModel):
     historias_de_usuario: list[HistoriaUsuario]
     riscos: list[str]
     perguntas_em_aberto: list[str]
+
+
+class Problema(BaseModel):
+    tipo: Literal["contradicao", "lacuna", "item_vago"]
+    descricao: str
+    correcao: str
+
+
+class Revisao(BaseModel):
+    aprovado: bool
+    problemas: list[Problema]
 
 
 class Estimativa(BaseModel):

@@ -31,7 +31,7 @@ Um único prompt devolve a `Especificacao` inteira. O resultado fica anotado no 
 .\.venv\Scripts\python.exe -m squads.spec.graph eval/cases/spec/bom.json
 ```
 
-O grafo é `analista`, depois `estimador`. O analista grava os requisitos no estado. O estimador lê esse estado e devolve só os módulos. Cada nó imprime um evento com chamadas, tokens e duração.
+O grafo passa pelo revisor antes do estimador. Se a análise for reprovada, volta ao analista, no máximo o valor de `MAX_REVIEW_ROUNDS`. Esgotadas as rodadas, segue com as ressalvas no JSON.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest
