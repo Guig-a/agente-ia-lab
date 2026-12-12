@@ -1,0 +1,6 @@
+{
+  "id": "bom",
+  "titulo": "Entregas do Mercado da Esquina",
+  "perfil": "completo",
+  "briefing": "A cooperativa fictícia Mercado da Esquina quer um aplicativo de entregas para o bairro Centro. Há três papéis: morador que pede, mercado parceiro que separa o pedido e entregador da cooperativa.\n\nO morador cria uma conta com e-mail e senha, monta um carrinho com produtos publicados pelos mercados e escolhe entrega ou retirada. O pagamento é só na entrega, em dinheiro ou PIX copiado pelo entregador; não há gateway integrado nesta versão. O pedido percorre os estados: recebido, em separação, saiu para entrega, entregue ou cancelado.\n\nCada mercado publica o próprio catálogo (nome, preço e se está disponível) e vê somente os próprios pedidos. O entregador vê a fila do bairro, aceita um pedido por vez e marca a entrega. Um operador da cooperativa acompanha todos os pedidos do dia e cancela um pedido ainda não saído para entrega.\n\nA operação funciona de segunda a sábado, das 8h às 18h, somente no bairro Centro. Fora desse horário o aplicativo avisa que está fechado e não aceita pedido. O morador precisa ver o estado do pedido sem recarregar a página o tempo todo. Não há aplicativo nativo: basta funcionar no navegador do celular."
+}
