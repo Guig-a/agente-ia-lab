@@ -11,7 +11,7 @@ pip install -e ".[dev]"
 copy .env.example .env
 ```
 
-Preencha `LLM_API_KEY` no `.env`. O Postgres deste projeto usa a porta **5433**, porque o `rag-voz` já ocupa a 5432.
+Preencha `LLM_API_KEY` no `.env`. `LLM_PROVIDER` aceita `gemini` ou `anthropic`. Para a chave da Anthropic, use `LLM_MODEL=claude-haiku-5-5`. O Postgres deste projeto usa a porta **5433**, porque o `rag-voz` já ocupa a 5432.
 
 ```powershell
 docker compose up -d
