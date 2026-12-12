@@ -4,6 +4,7 @@ from core.llm import LlmBudget
 from squads.spec.graph import build_spec_graph, run_spec_graph
 from squads.spec.schemas import (
     Analise,
+    Entrevista,
     Estimativa,
     HistoriaUsuario,
     Modulo,
@@ -42,11 +43,18 @@ def _analise() -> Analise:
     )
 
 
+def _entrevista_pronta() -> Entrevista:
+    return Entrevista(suficiente=True, perguntas=[])
+
+
 def test_review_can_return_to_analista_or_continue_to_estimador() -> None:
     graph = build_spec_graph(_settings(), LlmBudget(4), EventLog())
     edges = {(edge.source, edge.target) for edge in graph.get_graph().edges}
 
-    assert ("__start__", "analista") in edges
+    assert ("__start__", "entrevistador") in edges
+    assert ("entrevistador", "aguardar") in edges
+    assert ("entrevistador", "analista") in edges
+    assert ("aguardar", "analista") in edges
     assert ("analista", "revisor") in edges
     assert ("revisor", "analista") in edges
     assert ("revisor", "estimador") in edges
@@ -57,6 +65,8 @@ def test_estimador_receives_the_analista_requirements_from_shared_state(monkeypa
     def fake_complete(settings, *, system, user, schema, budget, max_tokens=None):
         budget.consume()
         budget.add_usage(11, 7)
+        if schema is Entrevista:
+            return _entrevista_pronta()
         if schema is Analise:
             return _analise()
         if schema is Revisao:
@@ -77,12 +87,17 @@ def test_estimador_receives_the_analista_requirements_from_shared_state(monkeypa
     assert spec.modulos[0].estimativa_dias == 0
     assert state["requirements"][0]["identificador"] == "RF-01"
     assert state["estimate"]["total_dias"] == 0
-    assert state["llm_calls"] == 3
+    assert state["llm_calls"] == 4
     assert state["ressalvas"] == []
-    assert [event.node for event in events.events] == ["analista", "revisor", "estimador"]
+    assert [event.node for event in events.events] == [
+        "entrevistador",
+        "analista",
+        "revisor",
+        "estimador",
+    ]
     assert events.events[0].llm_calls == 1
     assert events.events[0].input_tokens == 11
-    assert events.events[2].output_tokens == 7
+    assert events.events[3].output_tokens == 7
 
 
 def test_strict_reviewer_stops_at_the_round_ceiling_and_keeps_reservations(monkeypatch) -> None:
@@ -91,6 +106,8 @@ def test_strict_reviewer_stops_at_the_round_ceiling_and_keeps_reservations(monke
     def fake_complete(settings, *, system, user, schema, budget, max_tokens=None):
         budget.consume()
         budget.add_usage(3, 2)
+        if schema is Entrevista:
+            return _entrevista_pronta()
         if schema is Analise:
             analyst_prompts.append(user)
             return _analise()
@@ -119,6 +136,7 @@ def test_strict_reviewer_stops_at_the_round_ceiling_and_keeps_reservations(monke
 
     assert spec.requisitos_funcionais[0].identificador == "RF-01"
     assert [event.node for event in events.events] == [
+        "entrevistador",
         "analista",
         "revisor",
         "analista",
@@ -127,7 +145,7 @@ def test_strict_reviewer_stops_at_the_round_ceiling_and_keeps_reservations(monke
     ]
     assert state["review_round"] == 2
     assert state["aprovado"] is False
-    assert state["llm_calls"] == 5
+    assert state["llm_calls"] == 6
     assert state["ressalvas"] == [
         "contradicao: O pedido exige conta e também dispensa conta."
     ]

@@ -25,13 +25,37 @@ docker compose up -d
 
 Um único prompt devolve a `Especificacao` inteira. O resultado fica anotado no `NOTES.md`.
 
-## Pipeline fixo
+## Pipeline no terminal
 
 ```powershell
 .\.venv\Scripts\python.exe -m squads.spec.graph eval/cases/spec/bom.json
 ```
 
-O grafo passa pelo revisor antes do estimador. Se a análise for reprovada, volta ao analista, no máximo o valor de `MAX_REVIEW_ROUNDS`. Esgotadas as rodadas, segue com as ressalvas no JSON.
+O grafo começa no entrevistador. Se o briefing já bastar, segue para o analista, o revisor e o estimador. O revisor devolve a análise no máximo `MAX_REVIEW_ROUNDS` vezes; depois disso a especificação sai com ressalvas. Se faltarem dados, o terminal só imprime as perguntas. Essa pausa acaba quando o processo acaba.
+
+## Pausa que sobrevive ao reinício
+
+A API grava o estado no Postgres, ligado ao `run_id`. Sem esse checkpointer, reiniciar o processo apaga a pausa.
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn api.main:app --port 8000
+```
+
+```powershell
+$pedido = @{ briefing = "Quero um app de entregas." } | ConvertTo-Json
+$execucao = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/squads/spec/runs -ContentType "application/json; charset=utf-8" -Body $pedido
+$execucao.run_id
+$execucao.perguntas
+```
+
+Pare o processo do uvicorn e suba de novo. A execução continua no banco. Responda com o mesmo `run_id`:
+
+```powershell
+$resposta = @{ respostas = @("Só no bairro Centro, sem pagamento no app.") } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/squads/spec/runs/$($execucao.run_id)/answers" -ContentType "application/json; charset=utf-8" -Body $resposta
+```
+
+`GET /squads/spec/runs/{run_id}` devolve o estado atual. Sem o checkpointer no Postgres, a pausa sumiria ao reiniciar o processo.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest

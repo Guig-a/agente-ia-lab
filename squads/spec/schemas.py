@@ -30,6 +30,20 @@ class Analise(BaseModel):
     perguntas_em_aberto: list[str]
 
 
+class Pergunta(BaseModel):
+    texto: str
+    bloqueante: bool
+
+
+class Entrevista(BaseModel):
+    suficiente: bool
+    perguntas: list[Pergunta]
+
+
+class Respostas(BaseModel):
+    itens: list[str]
+
+
 class Problema(BaseModel):
     tipo: Literal["contradicao", "lacuna", "item_vago"]
     descricao: str

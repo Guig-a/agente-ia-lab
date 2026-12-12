@@ -1,19 +1,23 @@
 import json
 import time
 
+from langgraph.types import interrupt
+
 from core.config import Settings
 from core.events import EventLog
 from core.llm import LlmBudget, complete_structured
 from squads.spec.prompts import (
     ANALISTA_SYSTEM,
+    ENTREVISTADOR_SYSTEM,
     ESTIMADOR_SYSTEM,
     REVISOR_SYSTEM,
     analista_revisao_user_prompt,
     analista_user_prompt,
+    entrevistador_user_prompt,
     estimador_user_prompt,
     revisor_user_prompt,
 )
-from squads.spec.schemas import Analise, Estimativa, Revisao
+from squads.spec.schemas import Analise, Entrevista, Estimativa, Respostas, Revisao
 from squads.spec.state import SpecState
 
 
@@ -23,7 +27,7 @@ def _token_delta(after: int | None, before: int | None) -> int | None:
     return after - (before or 0)
 
 
-def _record(
+def _take_event(
     events: EventLog,
     budget: LlmBudget,
     *,
@@ -32,14 +36,26 @@ def _record(
     calls_before: int,
     input_before: int | None,
     output_before: int | None,
-) -> None:
+) -> dict[str, object]:
+    event = {
+        "node": node,
+        "duration_seconds": time.perf_counter() - started,
+        "llm_calls": budget.calls - calls_before,
+        "input_tokens": _token_delta(budget.input_tokens, input_before),
+        "output_tokens": _token_delta(budget.output_tokens, output_before),
+    }
     events.record(
         node=node,
-        duration_seconds=time.perf_counter() - started,
-        llm_calls=budget.calls - calls_before,
-        input_tokens=_token_delta(budget.input_tokens, input_before),
-        output_tokens=_token_delta(budget.output_tokens, output_before),
+        duration_seconds=float(event["duration_seconds"]),
+        llm_calls=int(event["llm_calls"]),
+        input_tokens=event["input_tokens"] if isinstance(event["input_tokens"], int) else None,
+        output_tokens=event["output_tokens"] if isinstance(event["output_tokens"], int) else None,
     )
+    return event
+
+
+def _calls_after(state: SpecState, budget: LlmBudget, calls_before: int) -> int:
+    return state["llm_calls"] + (budget.calls - calls_before)
 
 
 def _analise_json(state: SpecState) -> str:
@@ -57,6 +73,50 @@ def _analise_json(state: SpecState) -> str:
     )
 
 
+def run_entrevistador(
+    state: SpecState,
+    settings: Settings,
+    budget: LlmBudget,
+    events: EventLog,
+) -> dict[str, object]:
+    started = time.perf_counter()
+    calls_before = budget.calls
+    input_before = budget.input_tokens
+    output_before = budget.output_tokens
+    entrevista = complete_structured(
+        settings,
+        system=ENTREVISTADOR_SYSTEM,
+        user=entrevistador_user_prompt(state["briefing"]),
+        schema=Entrevista,
+        budget=budget,
+    )
+    event = _take_event(
+        events,
+        budget,
+        node="entrevistador",
+        started=started,
+        calls_before=calls_before,
+        input_before=input_before,
+        output_before=output_before,
+    )
+    perguntas = [item.model_dump() for item in entrevista.perguntas[:5]]
+    return {
+        "perguntas": perguntas,
+        "pular_pausa": entrevista.suficiente or not perguntas,
+        "events": [event],
+        "llm_calls": _calls_after(state, budget, calls_before),
+    }
+
+
+def run_aguardar(state: SpecState) -> dict[str, object]:
+    respostas = interrupt({"perguntas": state["perguntas"]}, response_schema=Respostas)
+    if isinstance(respostas, Respostas):
+        itens = respostas.itens
+    else:
+        itens = Respostas.model_validate(respostas).itens
+    return {"respostas": itens}
+
+
 def run_analista(
     state: SpecState,
     settings: Settings,
@@ -72,9 +132,10 @@ def run_analista(
             state["briefing"],
             _analise_json(state),
             json.dumps(state["problemas"], ensure_ascii=False),
+            state["respostas"],
         )
     else:
-        user = analista_user_prompt(state["briefing"])
+        user = analista_user_prompt(state["briefing"], state["respostas"])
     analise = complete_structured(
         settings,
         system=ANALISTA_SYSTEM,
@@ -82,7 +143,7 @@ def run_analista(
         schema=Analise,
         budget=budget,
     )
-    _record(
+    event = _take_event(
         events,
         budget,
         node="analista",
@@ -101,7 +162,8 @@ def run_analista(
         "historias_de_usuario": [item.model_dump() for item in analise.historias_de_usuario],
         "riscos": analise.riscos,
         "perguntas_em_aberto": analise.perguntas_em_aberto,
-        "llm_calls": budget.calls,
+        "events": [event],
+        "llm_calls": _calls_after(state, budget, calls_before),
     }
 
 
@@ -122,7 +184,7 @@ def run_revisor(
         schema=Revisao,
         budget=budget,
     )
-    _record(
+    event = _take_event(
         events,
         budget,
         node="revisor",
@@ -140,7 +202,8 @@ def run_revisor(
         "ressalvas": (
             [f"{item.tipo}: {item.descricao}" for item in revisao.problemas] if exhausted else []
         ),
-        "llm_calls": budget.calls,
+        "events": [event],
+        "llm_calls": _calls_after(state, budget, calls_before),
     }
 
 
@@ -161,7 +224,7 @@ def run_estimador(
         schema=Estimativa,
         budget=budget,
     )
-    _record(
+    event = _take_event(
         events,
         budget,
         node="estimador",
@@ -175,5 +238,6 @@ def run_estimador(
         "estimate": {
             "total_dias": sum(item.estimativa_dias for item in estimativa.modulos),
         },
-        "llm_calls": budget.calls,
+        "events": [event],
+        "llm_calls": _calls_after(state, budget, calls_before),
     }

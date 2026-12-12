@@ -1,4 +1,5 @@
-from typing import TypedDict
+import operator
+from typing import Annotated, TypedDict
 
 from squads.spec.schemas import Especificacao
 
@@ -19,6 +20,10 @@ class SpecState(TypedDict):
     aprovado: bool
     problemas: list[dict[str, str]]
     ressalvas: list[str]
+    perguntas: list[dict[str, str | bool]]
+    respostas: list[str]
+    pular_pausa: bool
+    events: Annotated[list[dict[str, object]], operator.add]
 
 
 def initial_state(briefing: str) -> SpecState:
@@ -38,6 +43,10 @@ def initial_state(briefing: str) -> SpecState:
         "aprovado": False,
         "problemas": [],
         "ressalvas": [],
+        "perguntas": [],
+        "respostas": [],
+        "pular_pausa": False,
+        "events": [],
     }
 
 

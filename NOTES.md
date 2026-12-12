@@ -24,6 +24,13 @@
 - Confiança: baixa. Um caso, uma execução. O teste offline com revisor sempre reprovado terminou em duas rodadas.
 - O que aprendi: o ciclo corrigiu uma contradição e gastou três chamadas a mais que o pipeline sem revisão. A segunda crítica apontou outros buracos, não repetiu a primeira. Sem o teto, um revisor exigente não para.
 
+### 2026-12-12 Experimento: pausa entre a pergunta e a resposta
+- Hipótese: a pausa só serve se a resposta continuar disponível depois que o processo morre.
+- O que mudei: o entrevistador grava as perguntas no estado. Outro nó, `aguardar`, é o único que chama `interrupt`. A API persiste o estado no Postgres com o `run_id` como `thread_id`.
+- Resultado: teste offline, modelo falso, Postgres local. Com `suficiente=true` o grafo não pausa. Com uma pergunta bloqueante, a execução fica em `aguardando_respostas`. Uma conexão nova, no mesmo `run_id`, ainda lê a pergunta "Em qual bairro?". A resposta "Só no Centro." entra no prompt do analista. Não houve chamada ao Claude nesta etapa.
+- Confiança: alta para a persistência, porque o teste fecha a primeira conexão antes de retomar. Baixa para o texto que o modelo perguntaria num briefing real.
+- O que aprendi: ao retomar, o LangGraph reexecuta o nó interrompido desde o início. A chamada ao modelo fica no nó anterior, senão cada resposta pagaria a entrevista de novo. O contador de chamadas vai no estado, porque o processo novo nasce com orçamento zerado.
+
 ### [data] Experimento: <nome>
 - Hipótese:
 - O que mudei:

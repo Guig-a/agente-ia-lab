@@ -1,0 +1,82 @@
+import pytest
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.postgres import PostgresSaver
+
+from core.config import Settings
+from squads.spec.runs import read_spec_run, resume_spec_run, start_spec_run
+from squads.spec.schemas import Analise, Entrevista, Estimativa, Modulo, Pergunta, Revisao
+from tests.test_spec_graph import _analise, _settings
+
+
+def _install_pause_fake(monkeypatch: pytest.MonkeyPatch, prompts: list[str]) -> None:
+    def fake_complete(settings, *, system, user, schema, budget, max_tokens=None):
+        budget.consume()
+        budget.add_usage(1, 1)
+        if schema is Entrevista:
+            return Entrevista(
+                suficiente=False,
+                perguntas=[Pergunta(texto="Em qual bairro?", bloqueante=True)],
+            )
+        if schema is Analise:
+            prompts.append(user)
+            return _analise()
+        if schema is Revisao:
+            return Revisao(aprovado=True, problemas=[])
+        return Estimativa(
+            modulos=[
+                Modulo(nome="Pedidos", descricao="Criação de um pedido.", estimativa_dias=0)
+            ]
+        )
+
+    monkeypatch.setattr("squads.spec.nodes.complete_structured", fake_complete)
+
+
+def test_answer_resumes_the_same_thread_and_reaches_the_analyst(monkeypatch) -> None:
+    prompts: list[str] = []
+    _install_pause_fake(monkeypatch, prompts)
+    saver = InMemorySaver()
+
+    started = start_spec_run(_settings(), saver, "Quero um app de entregas.")
+
+    assert started.status == "aguardando_respostas"
+    assert started.perguntas[0]["texto"] == "Em qual bairro?"
+    assert started.documento is None
+
+    finished = resume_spec_run(_settings(), saver, started.run_id, ["Só no Centro."])
+
+    assert finished.status == "concluido"
+    assert finished.respostas == ["Só no Centro."]
+    assert "Só no Centro." in prompts[0]
+    assert finished.documento is not None
+    assert finished.documento["requisitos_funcionais"][0]["identificador"] == "RF-01"
+
+
+def test_pause_survives_a_new_postgres_connection(monkeypatch) -> None:
+    prompts: list[str] = []
+    _install_pause_fake(monkeypatch, prompts)
+    settings = _settings()
+    database_url = Settings().database_url
+    try:
+        first = PostgresSaver.from_conn_string(database_url)
+        saver = first.__enter__()
+        saver.setup()
+    except Exception as error:
+        pytest.skip(f"Postgres indisponivel: {error}")
+
+    try:
+        started = start_spec_run(settings, saver, "Quero um app de entregas.")
+    finally:
+        first.__exit__(None, None, None)
+
+    second = PostgresSaver.from_conn_string(database_url)
+    restored = second.__enter__()
+    try:
+        paused = read_spec_run(settings, restored, started.run_id)
+        assert paused.status == "aguardando_respostas"
+        assert paused.perguntas[0]["texto"] == "Em qual bairro?"
+        finished = resume_spec_run(settings, restored, started.run_id, ["Só no Centro."])
+    finally:
+        second.__exit__(None, None, None)
+
+    assert finished.status == "concluido"
+    assert "Só no Centro." in prompts[0]
