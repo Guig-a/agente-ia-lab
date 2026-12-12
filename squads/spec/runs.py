@@ -23,6 +23,7 @@ class RunAlreadyFinished(RuntimeError):
 class RunView(BaseModel):
     run_id: str
     status: Literal["aguardando_respostas", "concluido"]
+    briefing: str
     perguntas: list[dict[str, str | bool]]
     respostas: list[str]
     documento: dict[str, object] | None
@@ -51,6 +52,7 @@ def _view(graph: object, run_id: str) -> RunView:
     return RunView(
         run_id=run_id,
         status="aguardando_respostas" if waiting else "concluido",
+        briefing=str(values.get("briefing") or ""),
         perguntas=perguntas,
         respostas=respostas,
         documento=documento,
@@ -84,6 +86,14 @@ def resume_spec_run(
     budget.calls = int(snapshot.values.get("llm_calls") or 0)
     graph.invoke(Command(resume={"itens": respostas}), config)
     return _view(graph, run_id)
+
+
+def latest_spec_run(settings: Settings, checkpointer: object) -> RunView | None:
+    newest = next(checkpointer.list(None, limit=1), None)
+    if newest is None:
+        return None
+    run_id = str(newest.config["configurable"]["thread_id"])
+    return read_spec_run(settings, checkpointer, run_id)
 
 
 def read_spec_run(settings: Settings, checkpointer: object, run_id: str) -> RunView:

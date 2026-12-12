@@ -1,6 +1,8 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
 from langgraph.checkpoint.postgres import PostgresSaver
 from pydantic import BaseModel, ValidationError
 
@@ -8,6 +10,7 @@ from core.config import get_settings
 from squads.spec.runs import (
     RunAlreadyFinished,
     RunNotFound,
+    latest_spec_run,
     read_spec_run,
     resume_spec_run,
     start_spec_run,
@@ -33,11 +36,20 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Agents Lab", lifespan=lifespan)
+DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
 
 
 @app.post("/squads/spec/runs")
 def create_run(body: BriefingIn) -> dict[str, object]:
     view = start_spec_run(app.state.settings, app.state.checkpointer, body.briefing)
+    return view.model_dump()
+
+
+@app.get("/squads/spec/runs/latest")
+def get_latest_run() -> dict[str, object]:
+    view = latest_spec_run(app.state.settings, app.state.checkpointer)
+    if view is None:
+        raise HTTPException(status_code=404, detail="Nenhuma execucao ainda.")
     return view.model_dump()
 
 
@@ -66,3 +78,7 @@ def answer_run(run_id: str, body: AnswersIn) -> dict[str, object]:
     except ValidationError as error:
         raise HTTPException(status_code=422, detail="Respostas invalidas.") from error
     return view.model_dump()
+
+
+if DIST.is_dir():
+    app.mount("/", StaticFiles(directory=DIST, html=True), name="web")

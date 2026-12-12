@@ -3,7 +3,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.postgres import PostgresSaver
 
 from core.config import Settings
-from squads.spec.runs import read_spec_run, resume_spec_run, start_spec_run
+from squads.spec.runs import latest_spec_run, read_spec_run, resume_spec_run, start_spec_run
 from squads.spec.schemas import Analise, Entrevista, Estimativa, Modulo, Pergunta, Revisao
 from tests.test_spec_graph import _analise, _settings
 
@@ -38,6 +38,7 @@ def test_answer_resumes_the_same_thread_and_reaches_the_analyst(monkeypatch) -> 
 
     started = start_spec_run(_settings(), saver, "Quero um app de entregas.")
 
+    assert started.briefing == "Quero um app de entregas."
     assert started.status == "aguardando_respostas"
     assert started.perguntas[0]["texto"] == "Em qual bairro?"
     assert started.documento is None
@@ -72,6 +73,10 @@ def test_pause_survives_a_new_postgres_connection(monkeypatch) -> None:
     restored = second.__enter__()
     try:
         paused = read_spec_run(settings, restored, started.run_id)
+        latest = latest_spec_run(settings, restored)
+        assert latest is not None
+        assert latest.run_id == started.run_id
+        assert latest.briefing == "Quero um app de entregas."
         assert paused.status == "aguardando_respostas"
         assert paused.perguntas[0]["texto"] == "Em qual bairro?"
         finished = resume_spec_run(settings, restored, started.run_id, ["Só no Centro."])

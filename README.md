@@ -35,11 +35,20 @@ O grafo começa no entrevistador. Se o briefing já bastar, segue para o analist
 
 ## Pausa que sobrevive ao reinício
 
-A API grava o estado no Postgres, ligado ao `run_id`. Sem esse checkpointer, reiniciar o processo apaga a pausa.
+A API grava o estado no Postgres, ligado ao `run_id`. Sem esse checkpointer, reiniciar o processo apaga a pausa. O front em React abre a execução mais recente sozinho. O `run_id` não aparece.
 
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn api.main:app --port 8000
 ```
+
+Em outro terminal, o chat:
+
+```powershell
+cd web
+npm run dev
+```
+
+Abra `http://127.0.0.1:5173`. O Vite encaminha `/squads` para a API. `npm run build` em `web` publica essa mesma página em `http://127.0.0.1:8000`.
 
 ```powershell
 $pedido = @{ briefing = "Quero um app de entregas." } | ConvertTo-Json
