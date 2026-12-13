@@ -21,6 +21,7 @@ from squads.spec.prompts import (
 )
 from squads.spec.schemas import Analise, Decisao, Entrevista, Estimativa, Respostas, Revisao
 from squads.spec.state import SpecState
+from squads.spec.tools import ToolArgumentError, executar_ferramenta
 
 
 def _token_delta(after: int | None, before: int | None) -> int | None:
@@ -393,7 +394,32 @@ def run_estimador(
         schema=Estimativa,
         budget=budget,
     )
-    total_dias = sum(item.estimativa_dias for item in estimativa.modulos)
+    modulos: list[dict[str, str | float]] = []
+    notas: list[str] = []
+    for item in estimativa.modulos:
+        try:
+            faixa = executar_ferramenta(
+                "estimador",
+                "consultar_tabela_de_estimativas",
+                {"modulo": item.nome},
+                settings,
+                events,
+            )
+        except ToolArgumentError as error:
+            dias = 0.0
+            notas.append(f"{item.nome}: {error}")
+        else:
+            if faixa is None:
+                dias = 0.0
+                notas.append(f"{item.nome}: sem faixa")
+            else:
+                dias = faixa.dias
+                notas.append(f"{item.nome}: {dias:g} ({faixa.minimo:g}–{faixa.maximo:g})")
+        gravado = item.model_dump()
+        gravado["estimativa_dias"] = dias
+        modulos.append(gravado)
+    total_dias = sum(float(item["estimativa_dias"]) for item in modulos)
+    resumo_faixas = _clip("; ".join(notas)) if notas else "Nenhum módulo."
     event = _take_event(
         events,
         budget,
@@ -402,10 +428,10 @@ def run_estimador(
         calls_before=calls_before,
         input_before=input_before,
         output_before=output_before,
-        detail=f"{len(estimativa.modulos)} módulos, {total_dias:g} dias.",
+        detail=f"{len(modulos)} módulos, {total_dias:g} dias. {resumo_faixas}",
     )
     return {
-        "modules": [item.model_dump() for item in estimativa.modulos],
+        "modules": modulos,
         "estimate": {"total_dias": total_dias},
         "events": [event],
         "llm_calls": _calls_after(state, budget, calls_before),

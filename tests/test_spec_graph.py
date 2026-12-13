@@ -84,9 +84,9 @@ def test_estimador_receives_the_analista_requirements_from_shared_state(monkeypa
     spec, events, state = run_spec_graph(_settings(), "Quero um app de entregas.", LlmBudget(4))
 
     assert spec.requisitos_funcionais[0].identificador == "RF-01"
-    assert spec.modulos[0].estimativa_dias == 0
+    assert spec.modulos[0].estimativa_dias == 8.5
     assert state["requirements"][0]["identificador"] == "RF-01"
-    assert state["estimate"]["total_dias"] == 0
+    assert state["estimate"]["total_dias"] == 8.5
     assert state["llm_calls"] == 4
     assert state["ressalvas"] == []
     assert [event.node for event in events.events] == [

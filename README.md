@@ -14,7 +14,7 @@ Use apenas briefings fictícios. O provedor de modelo pode reter o que você env
 | Entrevistador | Faz até cinco perguntas quando o briefing não basta. Se bastar, a pausa não acontece. |
 | Analista | Escreve requisitos, histórias, premissas e riscos. Não estima esforço. |
 | Revisor | Aponta contradição, lacuna ou item vago. Há no máximo `MAX_REVIEW_ROUNDS` rodadas. |
-| Estimador | Separa a análise em módulos. Sem tabela de esforço, a estimativa fica em 0 dias. |
+| Estimador | Separa a análise em módulos. Os dias vêm de uma tabela só de leitura. Sem faixa para o módulo, a estimativa fica em 0. |
 
 O supervisor lê uma versão da análise. Texto novo volta ao revisor. A versão que já foi julgada, e ainda tem rodada, volta ao analista. Dois tetos impedem o laço: `MAX_SUPERVISOR_STEPS` e a repetição do mesmo agente três vezes sem mudança no estado.
 

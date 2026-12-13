@@ -10,9 +10,38 @@ class NodeEvent:
     output_tokens: int | None
 
 
+@dataclass(frozen=True)
+class ToolEvent:
+    agent: str
+    name: str
+    arguments: dict[str, object]
+    result: str
+    ok: bool
+
+
 @dataclass
 class EventLog:
     events: list[NodeEvent] = field(default_factory=list)
+    tools: list[ToolEvent] = field(default_factory=list)
+
+    def record_tool(
+        self,
+        *,
+        agent: str,
+        name: str,
+        arguments: dict[str, object],
+        result: str,
+        ok: bool,
+    ) -> None:
+        self.tools.append(
+            ToolEvent(
+                agent=agent,
+                name=name,
+                arguments=arguments,
+                result=result,
+                ok=ok,
+            )
+        )
 
     def record(
         self,
