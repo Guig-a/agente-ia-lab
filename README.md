@@ -172,6 +172,18 @@ npm run dev
 
 Abra http://127.0.0.1:5173. O Vite encaminha `/squads` para a API. Ao reabrir a página, a execução mais recente volta sozinha. Enquanto um agente trabalha, o chat mostra o nome, o tempo e um resumo curto.
 
+<div align="center">
+  <img src="docs/chat-entrevista.png" alt="Briefing de um app de rifa, trilha do supervisor e do entrevistador, e as perguntas com as respostas" width="560">
+  <br>
+  <sub>O briefing vira perguntas. Cada agente aparece no ponto da conversa em que rodou.</sub>
+</div>
+
+<div align="center">
+  <img src="docs/chat-especificacao.png" alt="Trilha do revisor, do analista e do estimador, seguida da especificação" width="560">
+  <br>
+  <sub>Depois das respostas, a trilha segue até a especificação.</sub>
+</div>
+
 `npm run build` publica o mesmo chat em http://127.0.0.1:8000.
 
 ---
@@ -249,6 +261,7 @@ agente-ia/
 │   ├── prompts.py
 │   ├── schemas.py
 │   └── baseline.py             # um único prompt
+├── docs/                       # capturas do chat
 ├── web/                        # chat React
 ├── eval/
 │   ├── run_eval.py
