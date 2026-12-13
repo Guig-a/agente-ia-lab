@@ -1,0 +1,10 @@
+{
+  "id": "sistema",
+  "titulo": "Um sistema",
+  "perfil": "vago",
+  "conjunto": "teste",
+  "briefing": "Preciso de um sistema.",
+  "checklist": [],
+  "lacunas": ["quem", "cadastr"],
+  "proibidos": []
+}

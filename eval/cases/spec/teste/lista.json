@@ -1,0 +1,10 @@
+{
+  "id": "lista",
+  "titulo": "Lista da República",
+  "perfil": "completo",
+  "conjunto": "teste",
+  "briefing": "Quatro estudantes fictícios dividem uma república e querem uma lista de compras compartilhada no navegador. Cada um entra com e-mail e senha. Qualquer um adiciona um item com nome e quantidade. Quem compra marca o item como comprado. Não há preço, pagamento nem entrega. A lista é uma só, da república, e some 7 dias depois da última edição.",
+  "checklist": ["e-mail", "quantidade", "7 dias"],
+  "lacunas": [],
+  "proibidos": []
+}

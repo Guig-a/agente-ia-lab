@@ -16,6 +16,10 @@ class BriefingCase(BaseModel):
     titulo: str
     perfil: Literal["completo", "vago", "contraditorio"]
     briefing: str
+    conjunto: Literal["ajuste", "teste"] = "ajuste"
+    checklist: list[str] = []
+    lacunas: list[str] = []
+    proibidos: list[str] = []
 
 
 def run_baseline(

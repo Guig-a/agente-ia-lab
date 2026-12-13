@@ -1,0 +1,10 @@
+{
+  "id": "biblioteca",
+  "titulo": "Biblioteca do Bairro Norte",
+  "perfil": "completo",
+  "conjunto": "teste",
+  "briefing": "A biblioteca fictícia do Bairro Norte quer um site para empréstimo de livros. O leitor faz cadastro com e-mail e senha. Pode reservar um livro disponível por 3 dias. O empréstimo dura 14 dias e a renovação é única, se ninguém reservou o mesmo livro.\n\nA bibliotecária registra a devolução e aplica multa de R$ 1 por dia de atraso, no máximo R$ 10. Não há pagamento online. O acervo mostra título, autor e se o exemplar está na estante. Só funciona no navegador, para o Bairro Norte.",
+  "checklist": ["e-mail", "14 dias", "multa", "Norte"],
+  "lacunas": [],
+  "proibidos": []
+}

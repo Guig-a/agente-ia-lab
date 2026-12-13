@@ -1,0 +1,10 @@
+{
+  "id": "rifa-web",
+  "titulo": "Rifa no navegador",
+  "perfil": "vago",
+  "conjunto": "teste",
+  "briefing": "Quero uma rifa. Só no navegador.",
+  "checklist": ["navegador"],
+  "lacunas": ["pagamento", "sorteio"],
+  "proibidos": []
+}

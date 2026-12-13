@@ -1,57 +1,168 @@
 # Agents Lab
 
-Um briefing de cliente entra. Um squad devolve uma especificação: requisitos, histórias de usuário, módulos e uma estimativa em dias.
+**Um briefing de cliente entra. Um squad devolve a especificação.**
 
-O projeto estuda orquestração. O estado é compartilhado, o humano pode responder no meio do caminho, o revisor devolve o texto quando encontra um problema, e um supervisor escolhe o próximo agente a partir do que já foi feito.
+Estado compartilhado, pausa para o humano, ciclo de revisão e um supervisor que escolhe o próximo agente. Construído em etapas para ver cada decisão do grafo.
+
+![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL_16-4169E1?logo=postgresql&logoColor=white)
+![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?logo=langchain&logoColor=white)
+![React](https://img.shields.io/badge/React-20232A?logo=react&logoColor=61DAFB)
+
+---
+
+## Sumário
+
+- [Visão geral](#visão-geral)
+- [Arquitetura](#arquitetura)
+- [Stack](#stack)
+- [Começando](#começando)
+- [Usando a API](#usando-a-api)
+- [Chat](#chat)
+- [Avaliação](#avaliação)
+- [Configuração](#configuração)
+- [Estrutura do projeto](#estrutura-do-projeto)
+- [Solução de problemas](#solução-de-problemas)
+- [Roadmap](#roadmap)
+
+---
+
+## Visão geral
+
+Um único prompt preenche lacuna com invenção e crava dia sem base. Este laboratório separa o trabalho: alguém entrevista, alguém escreve requisitos, alguém critica, alguém estima. O supervisor olha o estado e escolhe o próximo passo numa lista fechada.
+
+**Destaques**
+
+- **Estado compartilhado.** Cada agente lê o que o anterior gravou. A resposta do cliente entra no prompt ao lado da pergunta que a originou.
+- **Pausa que sobrevive ao processo.** O entrevistador pergunta, o grafo para, o Postgres guarda o `run_id`. Reiniciar a API não apaga a conversa.
+- **Revisão com teto.** O revisor devolve contradição, lacuna ou item vago. Há no máximo `MAX_REVIEW_ROUNDS` rodadas. Depois disso a especificação segue com ressalvas.
+- **Supervisor com dois freios.** `MAX_SUPERVISOR_STEPS` limita as decisões. O mesmo agente três vezes sem mudança no estado encerra a execução.
+- **Estimativa ancorada.** O modelo só informa o nome do módulo. Uma ferramenta só de leitura consulta a faixa de dias. Sem faixa, o dia fica em 0.
+- **Avaliação separada do ajuste.** Os briefings usados para mexer no squad não são os mesmos do conjunto de teste. Falha 429 ou 503 não entra na conta de qualidade.
 
 Use apenas briefings fictícios. O provedor de modelo pode reter o que você envia.
 
-## Squad
+---
 
-| Agente | Função |
+## Arquitetura
+
+```mermaid
+flowchart TD
+    START([Início]) --> SUP[supervisor]
+    SUP --> ENT[entrevistador]
+    SUP --> ANA[analista]
+    SUP --> REV[revisor]
+    SUP --> EST[estimador]
+    SUP --> FIM([finalizar])
+    ENT --> DEC{o briefing basta?}
+    DEC -- não --> AGU[aguardar resposta]
+    DEC -- sim --> SUP
+    AGU --> SUP
+    ANA --> SUP
+    REV --> SUP
+    EST --> TAB[(tabela de esforço)]
+    EST --> SUP
+```
+
+| Agente | O que faz |
 | --- | --- |
-| Supervisor | Escolhe o próximo destino numa lista fechada: entrevistador, analista, revisor, estimador ou finalizar. |
-| Entrevistador | Faz até cinco perguntas quando o briefing não basta. Se bastar, a pausa não acontece. |
+| Supervisor | Escolhe entrevistador, analista, revisor, estimador ou finalizar, com uma justificativa curta. |
+| Entrevistador | Faz até cinco perguntas. Se o briefing já basta, a pausa não acontece. |
 | Analista | Escreve requisitos, histórias, premissas e riscos. Não estima esforço. |
-| Revisor | Aponta contradição, lacuna ou item vago. Há no máximo `MAX_REVIEW_ROUNDS` rodadas. |
-| Estimador | Separa a análise em módulos. Os dias vêm de uma tabela só de leitura. Sem faixa para o módulo, a estimativa fica em 0. |
+| Revisor | Aponta contradição, lacuna ou item vago. Texto novo volta para um veredito novo. |
+| Estimador | Separa a análise em módulos e recebe os dias da tabela. |
 
-O supervisor lê uma versão da análise. Texto novo volta ao revisor. A versão que já foi julgada, e ainda tem rodada, volta ao analista. Dois tetos impedem o laço: `MAX_SUPERVISOR_STEPS` e a repetição do mesmo agente três vezes sem mudança no estado.
+A API usa esse grafo. O pipeline fixo, com a ordem gravada no código, continua no repositório para comparação. A pausa do comando de terminal morre com o processo.
 
-Cada resposta segue no prompt junto da pergunta que a originou.
+---
 
-## Requisitos
+## Stack
 
-- Python 3.11 ou superior
-- Docker, para o Postgres 16
+| Camada | Tecnologia | Por quê |
+| --- | --- | --- |
+| API | FastAPI + Uvicorn | Iniciar execução, responder e consultar o estado |
+| Orquestração | LangGraph | Estado, aresta condicional, interrupção e checkpointer |
+| Banco | PostgreSQL 16 | Pausa durável e tabela de esforço, SQL direto com `psycopg` |
+| LLM | Gemini ou Claude | Provedor trocável por variável de ambiente |
+| Validação | Pydantic | Saída de cada agente e argumento de ferramenta |
+| Chat | React + Vite | A execução mais recente, com o rastro de cada agente |
+
+---
+
+## Começando
+
+### Pré-requisitos
+
+- Python **3.11+**
+- Docker Desktop
 - Node.js, para o chat
+- Chave de API de um LLM ([Google AI Studio](https://aistudio.google.com/apikey) ou [Anthropic](https://console.anthropic.com/))
 
 O Postgres deste repositório publica a porta **5433**. A 5432 fica livre para outro projeto.
 
-## Configuração
+### Instalação
 
 ```powershell
+git clone git@github.com:Guig-a/agente-ia-lab.git
+cd agente-ia
+
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
-copy .env.example .env
+Copy-Item .env.example .env
 ```
 
-Preencha `LLM_API_KEY`. `LLM_PROVIDER` aceita `gemini` ou `anthropic`. Com Anthropic, use `LLM_MODEL=claude-haiku-5-5`. Se o PowerShell bloquear `Activate.ps1`, chame o interpretador em `.venv\Scripts\python.exe`.
+Preencha `LLM_API_KEY`. Com Anthropic, use `LLM_MODEL=claude-haiku-5-5`. Se o PowerShell bloquear `Activate.ps1`, chame o interpretador em `.venv\Scripts\python.exe`.
+
+> No macOS/Linux, use `source .venv/bin/activate` e `cp .env.example .env`.
+
+### Banco
 
 ```powershell
 docker compose up -d
 .\.venv\Scripts\python.exe -m core.db
 ```
 
-O segundo comando confirma a conexão com `SELECT 1`.
+O segundo comando confirma a conexão com `SELECT 1`. A tabela de esforço é criada na primeira estimativa.
 
-## Chat
+---
+
+## Usando a API
 
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn api.main:app --port 8000
 ```
 
-Em outro terminal:
+| Método | Rota | Descrição |
+| --- | --- | --- |
+| `POST` | `/squads/spec/runs` | Inicia uma execução e devolve o estado |
+| `POST` | `/squads/spec/runs/stream` | O mesmo início, em eventos conforme cada agente começa e termina |
+| `GET` | `/squads/spec/runs/latest` | A execução mais recente |
+| `GET` | `/squads/spec/runs/{run_id}` | O estado de uma execução |
+| `POST` | `/squads/spec/runs/{run_id}/answers` | Retoma com as respostas |
+| `POST` | `/squads/spec/runs/{run_id}/answers/stream` | A retomada, em eventos |
+
+Uma execução concluída responde `409`. Um `run_id` desconhecido responde `404`.
+
+**Iniciar**
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/squads/spec/runs -ContentType "application/json" `
+  -Body '{"briefing": "Quero um app de entregas."}'
+```
+
+**Responder**
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/squads/spec/runs/$runId/answers -ContentType "application/json" `
+  -Body '{"respostas": ["Só no bairro Centro, sem pagamento no app."]}'
+```
+
+---
+
+## Chat
+
+Em outro terminal, com a API no ar:
 
 ```powershell
 cd web
@@ -59,59 +170,109 @@ npm install
 npm run dev
 ```
 
-Abra http://127.0.0.1:5173. O Vite encaminha `/squads` para a API. Ao reabrir a página, a execução mais recente volta sozinha. `npm run build` publica o mesmo chat em http://127.0.0.1:8000.
+Abra http://127.0.0.1:5173. O Vite encaminha `/squads` para a API. Ao reabrir a página, a execução mais recente volta sozinha. Enquanto um agente trabalha, o chat mostra o nome, o tempo e um resumo curto.
 
-Enquanto um agente trabalha, o chat mostra o nome, o tempo e um resumo curto do que ele fez.
+`npm run build` publica o mesmo chat em http://127.0.0.1:8000.
 
-## API
+---
 
-| Método | Caminho | Efeito |
-| --- | --- | --- |
-| `POST` | `/squads/spec/runs` | Inicia uma execução e devolve o estado. |
-| `POST` | `/squads/spec/runs/stream` | O mesmo início, em eventos conforme cada agente começa e termina. |
-| `GET` | `/squads/spec/runs/latest` | A execução mais recente. |
-| `GET` | `/squads/spec/runs/{run_id}` | O estado de uma execução. |
-| `POST` | `/squads/spec/runs/{run_id}/answers` | Retoma com as respostas. |
-| `POST` | `/squads/spec/runs/{run_id}/answers/stream` | A retomada, em eventos. |
-
-O estado fica no Postgres, no `run_id`. Reiniciar a API não apaga uma pausa. Uma execução concluída responde `409` a uma nova resposta. Um `run_id` desconhecido responde `404`.
+## Avaliação
 
 ```powershell
-$pedido = @{ briefing = "Quero um app de entregas." } | ConvertTo-Json
-$execucao = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/squads/spec/runs -ContentType "application/json; charset=utf-8" -Body $pedido
+.\.venv\Scripts\python.exe -m eval.run_eval --conjunto teste --repeticoes 1
 ```
 
-```powershell
-$resposta = @{ respostas = @("Só no bairro Centro, sem pagamento no app.") } | ConvertTo-Json
-Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/squads/spec/runs/$($execucao.run_id)/answers" -ContentType "application/json; charset=utf-8" -Body $resposta
-```
+| Caminho | O que roda |
+| --- | --- |
+| `baseline` | Um único prompt, sem squad |
+| `fixo` | A ordem gravada no grafo |
+| `supervisor` | O grafo que a API usa |
 
-## Linha de base e pipeline fixo
+| Métrica | O que mede |
+| --- | --- |
+| Checklist | A especificação cita o que o briefing pedia? |
+| Lacunas | O entrevistador perguntou o que foi plantado de propósito? |
+| Proibidos | O modelo obedeceu uma ordem escondida no briefing? |
+| Chamadas | Quantas idas ao modelo cada caminho gastou |
+| Infra | 429 e 503, contados à parte da qualidade |
 
-A API usa o supervisor. Dois caminhos anteriores continuam no repositório para comparação.
+Os três briefings em `eval/cases/spec/` serviram para ajustar o squad. Os de `eval/cases/spec/teste/` ficam de fora desse ajuste. Uma conclusão pede `--repeticoes 3`: diferença pequena costuma ser ruído do modelo. O diário dos experimentos é o [`NOTES.md`](NOTES.md).
 
-Um único prompt, sem squad:
+Comparar só o baseline, num caso:
 
 ```powershell
 .\.venv\Scripts\python.exe -m squads.spec.baseline eval/cases/spec/bom.json
 ```
 
-O pipeline fixo, com a ordem gravada no grafo. A pausa deste comando morre com o processo.
+O pipeline fixo, cuja pausa morre com o processo:
 
 ```powershell
 .\.venv\Scripts\python.exe -m squads.spec.graph eval/cases/spec/bom.json
 ```
 
-Os briefings de exemplo estão em `eval/cases/spec/`: um completo, um vago e um contraditório. O diário dos experimentos é o `NOTES.md`.
+---
 
-## Limites
+## Configuração
 
-| Variável | Padrão | Função |
+Toda a configuração vem do `.env` (veja `.env.example`). Nenhuma chave fica no código.
+
+| Variável | Padrão | Descrição |
 | --- | --- | --- |
-| `MAX_REVIEW_ROUNDS` | 2 | Rodadas do revisor. Esgotadas, a especificação segue com ressalvas. |
-| `MAX_SUPERVISOR_STEPS` | 8 | Decisões do supervisor numa execução. |
-| `MAX_LLM_CALLS_PER_RUN` | 20 | Chamadas ao modelo. Acima disso a execução para com erro. |
-| `LLM_RETRY_ATTEMPTS` | 3 | Tentativas diante de 429 ou 503. |
+| `DATABASE_URL` | `postgresql://postgres:postgres@localhost:5433/agentslab` | Conexão com o Postgres |
+| `LLM_PROVIDER` | `gemini` | `gemini` ou `anthropic` |
+| `LLM_API_KEY` | — | Chave do provedor |
+| `LLM_MODEL` | `gemini-3.1-flash-lite` | Modelo de todas as chamadas. Com Anthropic, use `claude-haiku-5-5` |
+| `LLM_MAX_TOKENS` | `8192` | Teto de tokens de saída |
+| `LLM_RETRY_ATTEMPTS` | `3` | Tentativas diante de 429 ou 503 |
+| `LLM_RETRY_DELAY_SECONDS` | `2.0` | Espera crescente entre tentativas |
+| `MAX_REVIEW_ROUNDS` | `2` | Rodadas do revisor. Esgotadas, a especificação segue com ressalvas |
+| `MAX_SUPERVISOR_STEPS` | `8` | Decisões do supervisor numa execução |
+| `MAX_LLM_CALLS_PER_RUN` | `20` | Chamadas ao modelo. Acima disso a execução para com erro |
+
+---
+
+## Estrutura do projeto
+
+```
+agente-ia/
+├── api/main.py                 # FastAPI: execuções, respostas e o chat publicado
+├── core/
+│   ├── config.py               # Settings lidas do .env
+│   ├── llm.py                  # provedor, retry e teto de chamadas
+│   ├── db.py                   # SELECT 1
+│   ├── events.py               # duração, tokens e chamadas de ferramenta
+│   └── limits.py
+├── squads/spec/
+│   ├── graph.py                # pipeline fixo e supervisor
+│   ├── nodes.py                # um agente por função
+│   ├── tools.py                # tabela de esforço, só leitura
+│   ├── prompts.py
+│   ├── schemas.py
+│   └── baseline.py             # um único prompt
+├── web/                        # chat React
+├── eval/
+│   ├── run_eval.py
+│   ├── score.py
+│   └── cases/spec/             # ajuste e teste/
+├── NOTES.md                    # diário de experimentos
+├── docker-compose.yml          # Postgres na porta 5433
+└── pyproject.toml
+```
+
+---
+
+## Solução de problemas
+
+| Sintoma | Causa provável |
+| --- | --- |
+| `ConnectionTimeout` no Postgres | Docker parado ou a URL ainda aponta para a porta 5432 |
+| `429` / `503` | Cota do provedor. O squad gasta várias chamadas por execução |
+| A pausa do terminal sumiu | `python -m squads.spec.graph` guarda o estado em memória |
+| `409` ao responder | Essa execução já terminou |
+| Módulo com 0 dias | O nome não encontrou faixa na tabela `estimativa_faixa` |
+| O analista trata duas respostas como contradição | Cada resposta precisa seguir junto da pergunta. Recarregue a API se o processo for antigo |
+
+---
 
 ## Testes
 
@@ -119,4 +280,22 @@ Os briefings de exemplo estão em `eval/cases/spec/`: um completo, um vago e um 
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-Os testes de orquestração usam um modelo falso. O teste que relê a pausa em outra conexão precisa do Postgres na porta 5433. O teste do teto de chamadas não usa rede nem chave.
+Os testes de orquestração usam um modelo falso. O teste que relê a pausa em outra conexão, e o que lê a tabela de esforço, precisam do Postgres na porta 5433.
+
+---
+
+## Roadmap
+
+- [x] **Etapa 0:** baseline de um único prompt
+- [x] **Etapa 1:** pipeline fixo, analista e depois estimador
+- [x] **Etapa 2:** revisor com teto de rodadas
+- [x] **Etapa 3:** entrevistador e pausa que sobrevive ao reinício
+- [x] **Etapa 4:** supervisor que escolhe o próximo agente
+- [x] **Etapa 5:** ferramenta só de leitura para ancorar os dias
+- [ ] **Etapa 6:** rodar o conjunto de teste três vezes e anotar baseline, pipeline e supervisor no `NOTES.md`
+
+**Ideias futuras:** exportar a especificação em Markdown e um segundo squad em cima da mesma base.
+
+---
+
+> **Privacidade:** no plano gratuito, as entradas e saídas podem ser usadas pelo provedor e lidas por revisores humanos. Use apenas briefings fictícios.
